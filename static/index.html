@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Service Pulse — Operations Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 20 9 4 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1 class="site-title">Service Pulse</h1>
+          <p class="site-subtitle">Daily reliability, latency, and spend overview</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="meta-pill" id="dataset-range-badge">Loading range...</span>
+        <span class="meta-pill meta-pill-subtle" id="header-scope-badge">All services</span>
+      </div>
+    </header>
+
+    <section class="toolbar card" aria-label="Dashboard filters">
+      <div class="filter-field">
+        <label for="service-filter">Service</label>
+        <select id="service-filter" name="service">
+          <option value="">All services</option>
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label for="start-date">Start date</label>
+        <input type="date" id="start-date" name="start_date">
+      </div>
+
+      <div class="filter-field">
+        <label for="end-date">End date</label>
+        <input type="date" id="end-date" name="end_date">
+      </div>
+
+      <div class="filter-field filter-field-search">
+        <label for="service-search">Search services</label>
+        <input type="search" id="service-search" placeholder="Filter table by name..." autocomplete="off">
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" id="reset-filters" class="btn btn-secondary">Reset filters</button>
+      </div>
+    </section>
+
+    <div id="status-banner" class="status-banner hidden" role="alert" aria-live="polite">
+      <div class="status-banner-text">
+        <strong id="status-banner-title">Unable to load dashboard</strong>
+        <p id="status-banner-message"></p>
+      </div>
+      <button type="button" id="retry-btn" class="btn btn-secondary">Retry</button>
+    </div>
+
+    <div id="loading-overlay" class="loading-bar hidden" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Updating metrics...</span>
+    </div>
+
+    <main id="dashboard-content">
+      <!-- Exactly three primary KPI cards -->
+      <section class="kpi-grid" aria-label="Key performance indicators">
+        <article class="card kpi-card">
+          <div class="kpi-label">Total Requests</div>
+          <div class="kpi-value" id="kpi-requests">—</div>
+          <div class="kpi-meta" id="kpi-requests-meta">Across selected window</div>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="kpi-label">Weighted Error Rate</div>
+          <div class="kpi-value" id="kpi-error-rate">—</div>
+          <div class="kpi-meta" id="kpi-error-rate-meta">Total errors / total requests</div>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="kpi-label">Valid Spend (USD)</div>
+          <div class="kpi-value" id="kpi-spend">—</div>
+          <div class="kpi-meta" id="kpi-spend-meta">Excludes negative or invalid entries</div>
+        </article>
+      </section>
+
+      <!-- Empty state for valid filters yielding zero records -->
+      <section id="empty-state" class="card empty-state hidden" aria-live="polite">
+        <h2>No observations found</h2>
+        <p id="empty-state-message">No recorded service usage matches the selected service and date range. Missing observations are never replaced with zero.</p>
+        <button type="button" id="empty-reset-btn" class="btn btn-primary">Reset filters</button>
+      </section>
+
+      <!-- Prominent Needs Attention panel -->
+      <section id="insight-panel" class="card insight-card" aria-labelledby="insight-heading">
+        <div class="insight-header">
+          <div class="insight-title-group">
+            <span class="section-eyebrow">Needs Attention</span>
+            <h2 id="insight-heading">Evaluating 7-day trend...</h2>
+          </div>
+          <div class="insight-actions">
+            <span id="insight-badge" class="status-badge status-neutral">Loading</span>
+            <button type="button" id="insight-focus-btn" class="btn btn-secondary btn-sm hidden">Focus service</button>
+          </div>
+        </div>
+        <p class="insight-summary" id="insight-summary"></p>
+        <div class="insight-metrics" id="insight-metrics"></div>
+        <div class="insight-recommendation">
+          <strong>Recommended investigation:</strong>
+          <span id="insight-recommendation"></span>
+        </div>
+        <div id="insight-disclosures" class="insight-disclosures hidden"></div>
+      </section>
+
+      <!-- Interactive Daily Error-Rate Trend Chart -->
+      <section id="chart-section" class="card chart-card" aria-labelledby="chart-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="chart-heading">Daily Error-Rate Trend</h2>
+            <p class="section-subtitle" id="chart-subtitle">Weighted daily error rate (%) across the selected window</p>
+          </div>
+          <div class="chart-legend" aria-label="Chart legend">
+            <span class="legend-item"><span class="legend-swatch swatch-line"></span>Error rate</span>
+            <span class="legend-item" id="legend-window"><span class="legend-swatch swatch-band"></span>Latest 7 days</span>
+            <span class="legend-item"><span class="legend-swatch swatch-conflict"></span>Conflict day</span>
+            <span class="legend-item"><span class="legend-swatch swatch-missing"></span>Missing data</span>
+          </div>
+        </div>
+        <div class="chart-wrapper" id="chart-wrapper">
+          <svg id="trend-chart" class="trend-chart" viewBox="0 0 880 280" role="img" aria-label="Daily weighted error rate trend chart"></svg>
+          <div id="chart-tooltip" class="chart-tooltip hidden" role="tooltip"></div>
+        </div>
+        <p class="chart-note" id="chart-note"></p>
+      </section>
+
+      <!-- Service Performance Table -->
+      <section id="table-section" class="card table-card" aria-labelledby="table-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="table-heading">Service Performance</h2>
+            <p class="section-subtitle">Click a column header to sort, or click a service row to filter the dashboard.</p>
+          </div>
+          <span class="meta-text" id="table-count">0 services</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="service">Service <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num-col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="requests">Requests <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num-col" aria-sort="descending">
+                  <button type="button" class="sort-btn" data-sort="errors">Errors <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num-col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="error_rate">Error Rate <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num-col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="peak_p95_ms">Peak P95 Latency <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" class="num-col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="valid_cost_usd">Valid Cost <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+                <th scope="col" aria-sort="none">
+                  <button type="button" class="sort-btn" data-sort="status">Status <span class="sort-icon" aria-hidden="true"></span></button>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="services-tbody">
+              <tr>
+                <td colspan="7" class="table-placeholder">Loading service metrics...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-footnote">
+          Status thresholds: Critical if 7-day increase &ge; 0.50 pp or overall rate &ge; 2.00%; Warning if increase &ge; 0.10 pp, overall rate &ge; 0.75%, or conflicting observations are present.
+        </div>
+      </section>
+
+      <!-- Expandable Data Quality Section -->
+      <section class="card quality-card" aria-labelledby="quality-heading">
+        <details id="quality-details">
+          <summary class="quality-summary">
+            <div class="quality-summary-title">
+              <h2 id="quality-heading">Data Quality &amp; Audit Notes</h2>
+              <span id="quality-badge" class="status-badge status-neutral">Loading</span>
+            </div>
+            <span class="quality-summary-meta" id="quality-summary-meta">Inspect cleaning decisions and flagged entries</span>
+          </summary>
+          <div class="quality-body">
+            <div class="reconciliation-grid" id="reconciliation-grid"></div>
+            <div class="issues-list" id="issues-list"></div>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Service Pulse &middot; Data anchored to dataset range, original JSON preserved unmodified.</span>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

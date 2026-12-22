@@ -1,0 +1,31 @@
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments and uv cache
+.venv/
+venv/
+env/
+.uv/
+
+# Environment variables and secrets
+.env
+.env.*
+*.local
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# If you do not have permission to redistribute the dataset publicly, uncomment:
+# service-usage.json
